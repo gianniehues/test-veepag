@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Tabela usada só para provar conexão + escrita + leitura.
+model HealthCheck {
+  id        Int      @id @default(autoincrement())
+  note      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("healthcheck")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+enum ChargeStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  FAILED
+}
+
+model Customer {
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String
+  email         String         @unique
+  createdAt     DateTime       @default(now()) @map("created_at")
+  subscriptions Subscription[]
+
+  @@map("customers")
+}
+
+model Subscription {
+  id          String             @id @default(uuid()) @db.Uuid
+  customerId  String             @map("customer_id") @db.Uuid
+  planName    String             @map("plan_name")
+  amountCents Int                @map("amount_cents")
+  status      SubscriptionStatus @default(ACTIVE)
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  charges  Charge[]
+
+  @@index([status, createdAt])
+  @@map("subscriptions")
+}
+
+model Charge {
+  id                String       @id @default(uuid()) @db.Uuid
+  subscriptionId    String       @map("subscription_id") @db.Uuid
+  // Ciclo de cobrança mensal no formato YYYY-MM.
+  cycle             String       @db.VarChar(7)
+  amountCents       Int          @map("amount_cents")
+  status            ChargeStatus @default(PENDING)
+  idempotencyKey    String       @unique @map("idempotency_key")
+  providerReference String?      @map("provider_reference")
+  failureReason     String?      @map("failure_reason")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+
+  // A garantia contra cobrança duplicada mora aqui: o Postgres rejeita o segundo
+  // insert para a mesma assinatura + ciclo, mesmo com requisições concorrentes.
+  @@unique([subscriptionId, cycle])
+  @@map("charges")
+}

@@ -1,0 +1,47 @@
+# REST Client: clique em "Send Request" acima de cada requisição.
+# A API precisa estar de pé: `npm run dev`.
+
+@baseUrl = http://localhost:3000
+
+### Health da API
+GET {{baseUrl}}/health
+
+### Escrita + leitura no Postgres via Prisma
+GET {{baseUrl}}/health/db
+
+### Lista paginada de assinaturas (status opcional: ACTIVE | PAST_DUE | CANCELED)
+# @name list
+GET {{baseUrl}}/api/subscriptions?page=1&pageSize=10&status=ACTIVE
+
+### Detalhe da primeira assinatura da lista, com o histórico de cobranças
+@subscriptionId = {{list.response.body.data[0].id}}
+GET {{baseUrl}}/api/subscriptions/{{subscriptionId}}
+
+### Solicita a cobrança do ciclo corrente (simulate: approved | declined | pending | error)
+# Repetir com a mesma Idempotency-Key devolve a mesma cobrança (200).
+# Trocar a key para o mesmo ciclo devolve 409 CHARGE_ALREADY_EXISTS.
+POST {{baseUrl}}/api/subscriptions/{{subscriptionId}}/charges
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{
+  "simulate": "approved"
+}
+
+### Cobrança de um ciclo específico (YYYY-MM)
+POST {{baseUrl}}/api/subscriptions/{{subscriptionId}}/charges
+Content-Type: application/json
+Idempotency-Key: exemplo-ciclo-2027-01
+
+{
+  "cycle": "2027-01",
+  "simulate": "declined"
+}
+
+### Erro de validação: sem Idempotency-Key e ciclo inválido (400)
+POST {{baseUrl}}/api/subscriptions/{{subscriptionId}}/charges
+Content-Type: application/json
+
+{
+  "cycle": "2027-13"
+}
